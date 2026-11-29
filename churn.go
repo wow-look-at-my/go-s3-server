@@ -288,7 +288,10 @@ func classifyChange(prev, cur *packageSeen) ([]fieldDiff, string) {
 		}
 	}
 	add("go-version", prev.goVersion, cur.goVersion)
-	add("toolchain-version", prev.toolchain, cur.toolchain)
+	// The compiler ID is what the action id holds. Labels that name one compiler are one toolchain, whatever version text is before the ID.
+	if compilerOf(prev.toolchain) != compilerOf(cur.toolchain) {
+		add("toolchain-version", prev.toolchain, cur.toolchain)
+	}
 	add("target", prev.target, cur.target)
 	add("src", prev.src, cur.src)
 	// An upload from a client older than the field carries no directory, and
@@ -306,6 +309,15 @@ func classifyChange(prev, cur *packageSeen) ([]fieldDiff, string) {
 	default:
 		return diffs, changeOutput
 	}
+}
+
+// compilerOf answers the compiler ID a toolchain label carries after "
+// compile=".
+func compilerOf(label string) string {
+	if _, id, ok := strings.Cut(label, " compile="); ok && id != "" {
+		return id
+	}
+	return label
 }
 
 // churnCause is one change kind on the panel: the part that moves between
@@ -366,9 +378,9 @@ var churnCauseSpecs = map[string]churnCauseText{
 	changeGoVersion: {Label: "Go version changed",
 		Explain: "The package was last stored by another Go version. The compiler's own build id is part of every action id, so a new Go recompiles everything once.",
 		Action:  "Expected once per Go upgrade. If versions alternate, two fleets build with different toolchains and neither shares with the other."},
-	changeToolchain: {Label: "client version changed",
-		Explain: "The go-toolchain client that uploaded it changed. A client release that carries a new compiler build changes every action id.",
-		Action:  "Expected once per client release. If it alternates, pin the fleet to one release."},
+	changeToolchain: {Label: "compiler changed",
+		Explain: "The upload names another compiler than the last one. The compiler ID is part of every action id, so a new compiler compiles every package of every project one more time. Two labels that carry the same compiler ID are one compiler, and are not counted here.",
+		Action:  "Expected once per change to the compiler's own source. The ID names that source, so a toolchain release that leaves the compiler alone keeps every key. If the ID moves on every release, or alternates, compare `go tool compile -V=full` between the two toolchains: a client older than the source-derived ID gets a new one from each change to its platform's runtime."},
 	changeTarget: {Label: "target changed",
 		Explain: "The same package was stored for another GOOS/GOARCH.",
 		Action:  "Expected when a fleet builds for several targets."},

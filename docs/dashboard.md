@@ -131,7 +131,7 @@ The first field that differs names its kind:
 | Kind | What differed | What it means |
 | --- | --- | --- |
 | `go_version` | the Go version | a new compiler recompiles everything once |
-| `toolchain` | the go-toolchain client version | a client release that carries a new compiler build changes every action id |
+| `toolchain` | the compiler ID after `compile=` in the toolchain label, or the whole label when it carries none | a new compiler compiles every package again. A release that leaves the compiler's source alone keeps the ID |
 | `target` | GOOS/GOARCH | a fleet that builds for several targets |
 | `sources` | the source file names | a file added or removed |
 | `module_version` | only the version in a module-cache `src-dir` | a dependency bump, which stores every package of the module again |

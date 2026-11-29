@@ -244,7 +244,7 @@ func TestChurnVerdictAndCounters(t *testing.T) {
 	c.observe(cacheprogKey('c'), pkgMeta("out1", "go1.27", "r102", "a.go"), true, project)
 	s := c.snapshot()
 	assert.Contains(t, s.Verdict, "2 packages were stored again under a new key, 2 of them (100.0%) compiled to the identical content.")
-	assert.Contains(t, s.Verdict, "100.0% of the re-stores: client version changed.")
+	assert.Contains(t, s.Verdict, "100.0% of the re-stores: compiler changed.")
 	assert.Contains(t, s.Verdict, "Latest: example.com/m/p toolchain-version r101 -> r102.")
 	assert.Equal(t, before+2, testutil.ToFloat64(packageRestoresTotal.WithLabelValues(changeToolchain, "same")))
 	row := projectTotals.snapshot()[project]
@@ -256,6 +256,26 @@ func TestChurnVerdictAndCounters(t *testing.T) {
 // It is a re-store of unknown output, never a same one, and the verdict
 // says so. cmd/go stamps the action id into every archive, so the output id
 // alone always differs and must not be read as changed content.
+// A label names its compiler after " compile=". labels with one compiler
+// ID are one toolchain: a publish stamp in the version text is not in any
+// key. A label with no ID is compared whole.
+func TestChurnComparesTheCompilerOfALabel(t *testing.T) {
+	c := testChurn()
+	c.observe(cacheprogKey('a'), pkgMeta("out1", "go1.27", "go1.27.0-cosmo.r999 compile=abc", "a.go"), true, "p")
+	c.observe(cacheprogKey('b'), pkgMeta("out1", "go1.27", "go1.27.0-cosmo compile=abc", "a.go"), true, "p")
+	s := c.snapshot()
+	assert.Equal(t, uint64(1), s.Restores)
+	assert.Equal(t, changeInputs, s.Top[0].LastChange)
+
+	c.observe(cacheprogKey('c'), pkgMeta("out1", "go1.27", "go1.27.0-cosmo compile=def", "a.go"), true, "p")
+	assert.Equal(t, changeToolchain, c.snapshot().Top[0].LastChange)
+
+	c.observe(cacheprogKey('d'), pkgMeta("out1", "go1.27", "go1.27.0-cosmo.r999", "a.go"), true, "p")
+	assert.Equal(t, changeToolchain, c.snapshot().Top[0].LastChange)
+	assert.Equal(t, "abc", compilerOf("go1.27.0-cosmo compile=abc"))
+	assert.Equal(t, "r100", compilerOf("r100"))
+}
+
 func TestChurnWithoutAContentHashIsUnknownNotChanged(t *testing.T) {
 	c := testChurn()
 	old := pkgMeta("c1", "go1.27", "r100", "a.go")
